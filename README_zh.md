@@ -36,6 +36,11 @@ Qwen4 的聊天模板内嵌在 GGUF 中, 不需要专用 handler 类; 插件会�
 
 ## 更新日志
 
+#### v1.6.4
+- **默认参数调优 (开箱即用)**: 针对 Qwen4 / 多图 / H3 七段长输出场景, 把三个高频手调参数改为合理默认值 —— `Model Loader` 的 `n_ctx` 默认 8192 → **16384** (避免 decode 阶段 KV cache 溢出), `Llama-cpp Parameters` 的 `max_tokens` 默认 1024 → **8192** (容纳完整七段输出), Instruct 节点的 `生成模式` 默认 `None` → **`H3 - 自动`** (风格技能 / V2V skill 默认生效, 不再需要手动开优化)。运行时所有 `max_tokens` 兜底值同步为 8192。
+  > 旧工作流已保存的节点值不会被默认值覆盖, 仍是旧值; 新建节点才会用新默认。旧工作流如遇输出截断 / decode 溢出, 手动把 `n_ctx` 调到 16384 即可。
+- **KV cache 收窄改用真实 tokenizer 计数**: 上一版按字符粗估文本 token, 漏算 chat 模板与 `<think>` 开销, 收窄后仍可能撑爆上下文。现在用当前模型的 tokenizer 实测文本 token, 并为模板/边界预留 256 缓冲, 保证 `prompt + max_tokens <= n_ctx`。
+
 #### v1.6.3
 - **新增 Qwen4 支持**: 模型加载器新增 `Qwen4` / `Qwen4-Thinking` 两个 chat handler 选项。Qwen4 的 chat template 内嵌于 GGUF, 加载时跳过 handler 构造, 直接向底层库传 `mmproj_path` 与 `chat_handler_kwargs` (含思考开关)。
 - **自动发现 Qwen4 PLE 分片**: 主 GGUF 同目录下的 `ple` / `ngram` 分片会作为 `model_shards` 一起加载 (需 0.4.10+)。

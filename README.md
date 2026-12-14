@@ -77,6 +77,11 @@ Qwen4 embeds its chat template inside the GGUF, so no dedicated handler class is
 
 ## Changelog
 
+#### v1.6.4
+- **Tuned default parameters (works out of the box)**: For Qwen4 / multi-image / H3 seven-section long outputs, three frequently-adjusted defaults changed — `Model Loader` `n_ctx` 8192 → **16384** (avoids KV-cache overflow during decode), `Llama-cpp Parameters` `max_tokens` 1024 → **8192** (fits the full seven-section output), and the Instruct node's `生成模式` (generation mode) `None` → **`H3 - Auto`** (style skills / V2V skill take effect by default). All runtime `max_tokens` fallbacks are aligned to 8192.
+  > Existing saved workflows keep their old values; only newly added nodes use the new defaults. If an old workflow truncates output or hits decode overflow, set `n_ctx` to 16384 manually.
+- **KV-cache fitting now uses the real tokenizer**: the previous char-based estimate missed chat-template and `<think>` overhead and could still overflow. Text tokens are now measured with the active model's tokenizer, with a 256-token buffer reserved for template/boundary slack, keeping `prompt + max_tokens <= n_ctx`.
+
 #### v1.6.3
 - **Qwen4 support**: added `Qwen4` / `Qwen4-Thinking` chat handler options. Qwen4 embeds its chat template in the GGUF, so the loader skips handler construction and passes `mmproj_path` + `chat_handler_kwargs` (including the thinking toggle) directly. PLE/ngram shards next to the main GGUF are auto-detected as `model_shards`.
 - **Fixed Qwen4 vision detection**: image inputs on a Qwen4 model with a loaded mmproj no longer falsely error with `not configured with a mmproj module`.

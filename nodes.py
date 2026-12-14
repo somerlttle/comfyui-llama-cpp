@@ -604,14 +604,46 @@ def _messages_text(messages):
     return "".join(parts)
 
 
-def _fit_max_tokens(n_ctx, prompt_tokens, max_tokens, floor=64):
-    """按剩余上下文收窄输出 token 上限, 避免生成阶段再次撑爆 KV cache。"""
+def _fit_max_tokens(n_ctx, prompt_tokens, max_tokens, floor=64, margin=256):
+    """按剩余上下文收窄输出 token 上限, 避免生成阶段再次撑爆 KV cache。
+
+    margin 为 chat 模板包装 / <think> 标记 / tokenizer 边界误差预留缓冲;
+    Qwen 系模板每条消息有若干特殊标记, 32 的旧余量远远不够。
+    """
     if n_ctx <= 0:
         return max_tokens
-    room = n_ctx - prompt_tokens - 32
+    room = n_ctx - prompt_tokens - margin
     if room >= max_tokens:
         return max_tokens
     return max(floor, room)
+
+
+def _count_text_tokens(llm, messages):
+    """用真实 tokenizer 统计 messages 中的文本 token (不含图像, 不含模板)。
+
+    _estimate_text_tokens 按 字符/token 粗估, 且此前漏算了 chat 模板包装与
+    <think> 标记, 导致收窄后的 max_tokens 仍撑爆 KV cache。这里直接调用当前
+    模型的 tokenizer, 得到与 llama.cpp 一致的计数。
+    """
+    texts = []
+    for m in messages or []:
+        if not isinstance(m, dict):
+            continue
+        c = m.get("content", "")
+        if isinstance(c, str):
+            if c:
+                texts.append(c)
+        elif isinstance(c, list):
+            for p in c:
+                if isinstance(p, dict) and p.get("type") == "text" and p.get("text"):
+                    texts.append(p["text"])
+    if not texts:
+        return 0
+    try:
+        joined = "\n".join(texts)
+        return len(llm.tokenize(joined.encode("utf-8"), add_bos=True, special=False))
+    except Exception:
+        return sum(_estimate_text_tokens(t) for t in texts)
 
 
 def _chat_with_fallback(messages_builder, encode_images, n_images, text_tokens,
@@ -619,14 +651,29 @@ def _chat_with_fallback(messages_builder, encode_images, n_images, text_tokens,
     """按上下文预算逐级缩小图片边长重试; 全部失败则抛出最后一个错误。
 
     messages_builder(uris) -> messages; encode_images(size, attempt) -> [data_uri]
+
+    每一轮都用「真实 tokenizer 统计的文本 token + 当前图片尺寸的视觉 token」
+    重新收窄 max_tokens, 并预留 256 的模板/边界缓冲, 保证
+    prompt + max_tokens <= n_ctx。否则生成阶段会撑爆 KV cache 而报
+    "Llama.eval(decode): Failed completely even with batch size 1"。
     """
     llm = LLAMA_CPP_STORAGE.llm
     last_err = None
+    requested_max = int(kwargs.get("max_tokens", 8192) or 8192)
     for attempt, size in enumerate(_candidate_sizes(_fit_image_size(text_tokens, n_images, n_ctx, reserve_tokens))):
         uris = encode_images(size, attempt) if n_images else []
+        built_messages = messages_builder(uris)
+        call_kwargs = dict(kwargs)
+        if n_ctx > 0:
+            real_text = _count_text_tokens(llm, built_messages)
+            img_tokens = _estimate_image_tokens(size, n_images)
+            call_kwargs["max_tokens"] = min(
+                requested_max,
+                _fit_max_tokens(n_ctx, real_text + img_tokens, requested_max),
+            )
         try:
             return llm.create_chat_completion(
-                messages=messages_builder(uris), seed=seed, **kwargs)
+                messages=built_messages, seed=seed, **call_kwargs)
         except RuntimeError as e:
             if not _is_context_error(e):
                 raise
@@ -714,9 +761,9 @@ class llama_cpp_model_loader:
             "mmproj": (mmproj_list, {"default": "None"}),
             "chat_handler": (chat_handlers, {"default": "None"}),
             "n_ctx": ("INT", {
-                "default": 8192,
+                "default": 16384,
                 "min": 1024, "max": 327680, "step": 128,
-                "tooltip": "Context length limit."
+                "tooltip": "Context length limit. Multi-image + Qwen recommend >= 16384."
             }),
             "vram_limit": ("INT", {
                 "default": -1,
@@ -786,7 +833,7 @@ class llama_cpp_instruct_adv:
                 "preset_prompt": (preset_tags, {"default": preset_tags[1]}),
                 "custom_prompt": ("STRING", {"default": "", "multiline": True, "placeholder": 'user_prompt\n\nFor preset hints marked with an "*", this will be used to fill the placeholder (e.g., Object names in BBox detection)\nOtherwise, this will override the preset prompts.'}),
                 "生成模式": (["None", "H3 - 自动"] + PROMPT_OPTIMIZER_MODES, {
-                    "default": "None",
+                    "default": "H3 - 自动",
                     "tooltip": "提示词优化: 推理前先用 LLM 将 Prompt 改写为 MiniMax-H3 / Qwen-Image-2.1 专用提示词, 再用优化后的提示词进行主推理。\nNone = 关闭优化。\nH3 - 自动 = 按输入自动推断: 无素材→T2VA, 1图→I2VA, 2图→FL2VA, 3图以上→Ref2VA, video口连接→V2V。\n优化结果为中英双语 (英文版用于主推理, 中文版便于查看)。"
                 }),
                 "风格技能": (["自动"] + list(STYLE_SKILLS.keys()), {
@@ -910,7 +957,7 @@ class llama_cpp_instruct_adv:
         
         if parameters is None:
             parameters = {
-                "max_tokens": 1024,
+                "max_tokens": 8192,
                 "top_k": 30,
                 "top_p": 0.9,
                 "min_p": 0.05,
@@ -995,7 +1042,7 @@ class llama_cpp_instruct_adv:
                         raise ValueError("Image input detected, but the loaded model is not configured with a mmproj module.")
 
                 _n_ctx = _model_n_ctx()
-                _reserve = int(_parameters.get("max_tokens", 1024) or 1024) + 64
+                _reserve = min(int(_parameters.get("max_tokens", 8192) or 8192), max(512, _model_n_ctx() // 2)) + 64
 
                 # 反推 pass: 视频部分按「一段视频」整体反推 (采样帧 + 时间线描述);
                 # 图片部分逐张描述。两者可同时存在 ("image + video" 模式)。
@@ -1093,7 +1140,7 @@ class llama_cpp_instruct_adv:
                 # 优化 pass 输出的是「完整提示词」, 需要比普通推理更长的输出预算:
                 # 默认至少给 4096 token, 避免长提示词被截断; 仍受上下文余量约束, 防止再次溢出。
                 _opt_kwargs = dict(_parameters)
-                _user_mt = int(_opt_kwargs.get("max_tokens", 1024) or 1024)
+                _user_mt = int(_opt_kwargs.get("max_tokens", 8192) or 8192)
                 _opt_desired = max(_user_mt, 4096)
                 if _n_ctx > 0:
                     _room = _n_ctx - _est_tokens - 128
@@ -1225,7 +1272,7 @@ class llama_cpp_instruct_adv:
 
                     # 逐张推理: 同样按上下文预算选尺寸并收窄输出上限
                     _est_one = _estimate_text_tokens(_messages_text(messages))
-                    _mt_one = int(_parameters.get("max_tokens", 1024) or 1024)
+                    _mt_one = int(_parameters.get("max_tokens", 8192) or 8192)
                     _one_kwargs = dict(_parameters)
                     _one_kwargs["max_tokens"] = _fit_max_tokens(_model_n_ctx(), _est_one, _mt_one)
 
@@ -1244,7 +1291,7 @@ class llama_cpp_instruct_adv:
 
                     output = _chat_with_fallback(
                         _build_one, _encode_one, 1, _est_one,
-                        _model_n_ctx(), _mt_one + 64, seed, _one_kwargs)
+                        _model_n_ctx(), _fit_max_tokens(_model_n_ctx(), _est_one, _mt_one) + 64, seed, _one_kwargs)
                     text = output['choices'][0]['message']['content'].removeprefix(": ").lstrip()
                     out2.append(text)
                     if len(frames) > 1:
@@ -1256,7 +1303,7 @@ class llama_cpp_instruct_adv:
                 # 主推理同样按上下文预算自适应: 先按估算选尺寸, 溢出时逐级缩小重试
                 _n_ctx_main = _model_n_ctx()
                 _est_main = _estimate_text_tokens(_messages_text(messages) + _messages_text([{"role": "user", "content": user_content}]))
-                _mt_main = int(_parameters.get("max_tokens", 1024) or 1024)
+                _mt_main = int(_parameters.get("max_tokens", 8192) or 8192)
                 _main_kwargs = dict(_parameters)
                 _main_kwargs["max_tokens"] = _fit_max_tokens(_n_ctx_main, _est_main, _mt_main)
 
@@ -1281,12 +1328,12 @@ class llama_cpp_instruct_adv:
 
                 output = _chat_with_fallback(
                     _build_main, _encode_main, len(frames), _est_main,
-                    _n_ctx_main, _mt_main + 64, seed, _main_kwargs)
+                    _n_ctx_main, _main_kwargs["max_tokens"] + 64, seed, _main_kwargs)
                 out1 = output['choices'][0]['message']['content'].removeprefix(": ").lstrip()
                 out2 = [out1]
         else:
             _text_kwargs = dict(_parameters)
-            _mt_txt = int(_text_kwargs.get("max_tokens", 1024) or 1024)
+            _mt_txt = int(_text_kwargs.get("max_tokens", 8192) or 8192)
             _text_kwargs["max_tokens"] = _fit_max_tokens(
                 _model_n_ctx(),
                 _estimate_text_tokens(_messages_text(messages) + _messages_text([{"role": "user", "content": user_content}])),
@@ -1328,7 +1375,7 @@ class llama_cpp_parameters:
     def INPUT_TYPES(s):
         return {
             "required": {
-                "max_tokens": ("INT", {"default": 1024, "min": 0, "max": 32768, "step": 1,
+                "max_tokens": ("INT", {"default": 8192, "min": 0, "max": 32768, "step": 1,
                                        "tooltip": "Maximum number of tokens to generate."}),
                 "top_k": ("INT", {"default": 30, "min": 0, "max": 1000, "step": 1}),
                 "top_p": ("FLOAT", {"default": 0.9, "min": 0.0, "max": 1.0, "step": 0.01}),
