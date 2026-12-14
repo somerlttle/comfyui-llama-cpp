@@ -19,7 +19,28 @@ python -m pip install -r ComfyUI-llama-cpp/requirements.txt
 
 	> 在使用VLM模型进行图像推理之前, 请确保已经下载并选择了主模型对应的`mmproj`权重文件.
 
+## Qwen4 支持 (v0.4.10+)
+
+本插件支持 **Qwen4 多模态模型** (GGUF 架构标识 `qwen4exp`), 需搭配 **llama-cpp-python 0.4.10 或更高版本** —— `requirements.txt` 默认安装的就是 0.4.10+cu132。旧版 0.3.49 加载 Qwen4 会报 `unknown pre-tokenizer type: 'qwen4'`, 必须升级 (点击 Manager 的更新依赖, 或手动重装 requirements)。
+
+**加载器节点设置:**
+- `大语言模型文...`: 选择 Qwen4 主模型 (如 `Qwen4-35B-A3B-Q3_K_M.gguf`)
+- `视觉投影...` (mmproj): 选择对应的 `mmproj` 权重文件, 如 `mmproj-Qwen4-35B-A3B-f16.gguf`; **使用图片输入时必须选, 不能留 None**
+- `对话模板处理器`: 选 `Qwen4` (普通) 或 `Qwen4-Thinking` (思考模式)
+
+Qwen4 的聊天模板内嵌在 GGUF 中, 不需要专用 handler 类; 插件会把 mmproj 和思考开关直接传给底层库。
+
+> **注意事项:** 请使用官方标准量化版 GGUF (如 `Qwen4-35B-A3B-Q3_K_M.gguf`, 含 `per_layer_token_embd.weight` 张量)。第三方蒸馏/合并版 (如某些 `Distilled` / `Merged` 打包) 可能缺少该张量, 加载时报 `check_tensor_dims: tensor 'per_layer_token_embd.weight' not found`, 这类文件无法使用, 请换官方版本。
+
+> **驱动要求:** cu132 轮子需要较新的 NVIDIA 驱动 (CUDA 13.2, 建议 580+)。驱动较旧时可在 `requirements.txt` 中改用注释里的 cu130 / cu128 组, 重装依赖。
+
 ## 更新日志
+
+#### v1.6.3
+- **新增 Qwen4 支持**: 模型加载器新增 `Qwen4` / `Qwen4-Thinking` 两个 chat handler 选项。Qwen4 的 chat template 内嵌于 GGUF, 加载时跳过 handler 构造, 直接向底层库传 `mmproj_path` 与 `chat_handler_kwargs` (含思考开关)。
+- **自动发现 Qwen4 PLE 分片**: 主 GGUF 同目录下的 `ple` / `ngram` 分片会作为 `model_shards` 一起加载 (需 0.4.10+)。
+- **修复 Qwen4 图像输入的视觉检测**: 检测函数原先在 `chat_handler is None` 时直接判定无视觉能力, 导致已加载 mmproj 的 Qwen4 仍报 `Image input detected, but the loaded model is not configured with a mmproj module.`; 现在改为依据加载配置中的 mmproj 判断。
+- **依赖升级到 llama-cpp-python 0.4.10+cu132** (JamePeng 轮子, 2026-12-05): 旧版 0.3.49 不认识 Qwen4 的 pre-tokenizer。`requirements.txt` 默认 cu132 (Win/Linux), 保留 cu131/cu130/cu128 备用组, macOS 为 Metal。
 
 #### v1.6.2
 - **修复「输出退化成源视频描述」(关键修复)**: 优化 pass 之前会把源视频帧一并贴给 VLM, 模型看到原画面就直接复述一遍, 生成模式怎么写都没用。现在**源视频帧只用于反推, 不再送入优化 pass**, 优化 pass 只贴参考素材 (人物/背景), 源视频以文本形式作为「结构模板」注入。

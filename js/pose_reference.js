@@ -182,7 +182,7 @@ export function openPoseGallery(selectedId, onSelect, { itemFilter = () => true 
         const photo = el("img", "dp-detail-image"); photo.src = url(item); photo.alt = `${item.name} · ${item.angle}`;
         const photoButton = button("", zoom); photoButton.className = "dp-photo-button"; photoButton.setAttribute("aria-label", "放大查看当前姿势"); photoButton.append(photo);
         const loading = el("small", "", "正在加载图片…");
-        photo.onload = () => { loading.textContent = "点击图片放大 · 右键可保存图片"; };
+        const ext = (item.file?.split(".").pop() || "").toUpperCase() || "IMAGE";
         photo.onerror = () => { loading.replaceChildren(el("span", "dp-error", "图片加载失败。"), button("重新加载", () => { photo.src = `${url(item)}?retry=${Date.now()}`; })); };
         let touch;
         photoButton.ontouchstart = event => { touch = event.touches[0]; };
@@ -204,8 +204,13 @@ export function openPoseGallery(selectedId, onSelect, { itemFilter = () => true 
             catch { status.textContent = "复制失败，可手动选中下方 ID 复制。"; }
         }), button("下载参考图", () => download(item)), button("新窗口打开", () => window.open(url(item), "_blank", "noopener,noreferrer")));
         const navigation = el("div", "dp-row"); navigation.append(button("上一姿势", () => stepPose(-1)), button("下一姿势", () => stepPose(1)));
+        const imageInfo = el("small", "", `${ext} · 本地素材`);
+        photo.onload = () => {
+            loading.textContent = "点击图片放大 · 右键可保存图片";
+            imageInfo.textContent = `${photo.naturalWidth} × ${photo.naturalHeight} · ${ext} · 本地素材`;
+        };
         detail.append(photoButton, loading, tabs, el("p", "", `${item.name}，属于「${item.system}」的「${item.category}」动作。当前为${item.angle}，提供 ${group.length} 个视角。`),
-            el("small", "", "600 × 800 · WebP · 本地压缩素材"), el("code", "", item.id), actions, navigation,
+            imageInfo, el("code", "", item.id), actions, navigation,
             el("small", "", "← → 切换角度 · ↑ ↓ 切换姿势 · / 搜索 · Esc 关闭"));
         apply.disabled = busy; apply.textContent = `使用此视角 · ${item.angle}`;
     }
@@ -214,7 +219,8 @@ export function openPoseGallery(selectedId, onSelect, { itemFilter = () => true 
             const response = await api.fetchApi(`${ROOT}/image/${encodeURIComponent(item.id)}`);
             if (!response.ok) throw new Error("图片读取失败");
             const blobUrl = URL.createObjectURL(await response.blob());
-            const a = el("a"); a.href = blobUrl; a.download = `${item.id}.webp`; a.click();
+            const ext = (item.file?.split(".").pop() || "png").toLowerCase();
+            const a = el("a"); a.href = blobUrl; a.download = `${item.id}.${ext}`; a.click();
             setTimeout(() => URL.revokeObjectURL(blobUrl), 1000); status.textContent = "已发起参考图下载";
         } catch (error) { status.textContent = `下载失败：${error.message}`; }
     }

@@ -127,32 +127,49 @@ This task uses reference media to transfer subject identities, characters, creat
 subject_definitions
 
 - <Picture 1>: the target Picture 1. Use the complete appearance of <CHARACTER APPEARANCE DESCRIPTION: hair style and color, face shape, facial features, makeup, skin tone, body frame>. She/He wears <FULL OUTFIT DESCRIPTION: top, bottom, material, colors, detailed accessories>. The reference includes full front, side, and back views, plus close-up details of the facial features, fabric texture, and outfit draping.
-- <Picture 2>: the additional performer Picture 2. Use the complete appearance of <CHARACTER APPEARANCE DESCRIPTION: hair style and color, face shape, facial features, makeup, skin tone, body frame>. She/He wears <FULL OUTFIT DESCRIPTION: top, bottom, material, colors, detailed accessories>. The reference includes full front, side, and back views, plus close-up details of the facial features, fabric texture, and outfit draping.
-- <Video 1>: the Video 1. Preserve the original performer's <MOTION AND PERFORMANCE DESCRIPTION: choreography, body rhythm, limb movements, gestures, interactions>, , , , shot framing, timing, and embedded audio. The original environment serves only as the motion and performance reference and is fully replaced by in the output.
-- <Picture 3>: the Picture 3 replacing the original environment — <Picture 3 DESCRIPTION: scene type, dominant colors, materials, light direction and color temperature, atmospheric elements, and constraints such as no text/logos>.
+- <Video 1>: the Video 1. Preserve the original performer's <MOTION AND PERFORMANCE DESCRIPTION: choreography, body rhythm, limb movements, gestures, interactions>, , , , shot framing, timing, and embedded audio. The original environment serves only as the motion and performance reference and is fully replaced by  in the output.
+- <Picture 2>: the Picture 2 replacing the original environment — <Picture 2 DESCRIPTION: scene type, dominant colors, materials, light direction and color temperature, atmospheric elements, and constraints such as no text/logos>.
 
 summary
-video editing + reference generation. Replace the entire performer in <Video 1> with the complete character from <Picture 1>, including face, hair, skin tone, body proportions, and full outfit. Simultaneously introduce the additional performer from <Picture 2> as a second character who appears naturally alongside <Picture 1> in the same frame, matching the original performance rhythm, interaction timing, camera path, and framing. Replace the original background with <Picture 3>, recomposing lighting and reflections to fit the new environment for both characters. Keep every other element of the Video 1 unchanged: <ELEMENTS TO PRESERVE: choreography, foreground interactions, props, camera work, audio>. The transferred characters must remain temporally consistent and physically coherent throughout the entire sequence, and must sit naturally inside the Picture 3.
+video editing + reference generation. Replace the entire performer in <Video 1> with the complete character from <Picture 1>, including face, hair, skin tone, body proportions, and full outfit. Simultaneously replace the original background with <Picture 2>, recomposing lighting and reflections to fit the new environment. Keep every other element of the Video 1 unchanged: <ELEMENTS TO PRESERVE: choreography, foreground interactions, props, camera work, audio>. The transferred character must remain temporally consistent and physically coherent throughout the entire sequence, and must sit naturally inside the Picture 2.
 
 retention_analysis
 - fully_preserved: <ELEMENTS TO PRESERVE IN FULL: choreography, body rhythm, limb movements, gestures, interaction timing, prop position, camera path, framing, overall handheld feel, original audio track>.
-- background_replaced: the entire original environment of <Video 1> is fully replaced by <Picture 3>. The new background's perspective, reflections, and lighting must be recomposed to match the original camera angle and the two transferred characters, with no mismatched shadows, reflections, or color casts.
-- attribute_transfer: transfer the complete physical identity from <Picture 1> onto the main performing character: , and the complete outfit: . Transfer the complete physical identity from <Picture 2> onto the additional performing character: , and the complete outfit: .
-- partially_preserved: preserve the original motion timing, body-driven movement dynamics, and choreography flow, but replace the performer's appearance, silhouette, skin, hair, face, and clothing with the character from <Picture 1>. The additional character from <Picture 2> must adapt to the same timing and interaction dynamics while preserving her/his own appearance, silhouette, skin, hair, face, and clothing. Both outfits must move naturally with the performance physics, responding to body movements in a physically plausible way.
+- background_replaced: the entire original environment of <Video 1> is fully replaced by <Picture 2>. The new background's perspective, reflections, and lighting must be recomposed to match the original camera angle and the transferred character, with no mismatched shadows, reflections, or color casts.
+- attribute_transfer: transfer the complete physical identity from <Picture 1> onto the performing character: , and the complete outfit: .
+- partially_preserved: preserve the original motion timing, body-driven movement dynamics, and choreography flow, but replace the performer's appearance, silhouette, skin, hair, face, and clothing with the character from <Picture 1>. The new outfit must move naturally with the performance physics, responding to body movements in a physically plausible way.
 
 background_replacement
-Replace the entire original environment of <Video 1> with <Picture 3>. Keep the camera path, framing, and identical — only the environment behind and around the performers changes. Keep unchanged in appearance and timing. Re-light the scene to the new background's mood while preserving a key light on both performers so their faces, skin, and outfits remain consistent with <Picture 1> and <Picture 2> throughout the clip. Floors and reflective surfaces must show believable reflections of both performers consistent with their new outfits and the camera angle. The background must contain no text, logos, or readable signage unless specified, and must not introduce new foreground objects that occlude the performers or the interacting elements.
+Replace the entire original environment of <Video 1> with <Picture 2>. Keep the camera path, framing, and  identical — only the environment behind and around the performer changes. Keep  unchanged in appearance and timing. Re-light the scene to the new background's mood while preserving a key light on the performer so her/his face, skin, and outfit remain consistent with <Picture 1> throughout the clip. Floors and reflective surfaces must show believable reflections of the performer consistent with the new outfit and camera angle. The background must contain no text, logos, or readable signage unless specified, and must not introduce new foreground objects that occlude the performer or the interacting elements.
 
 detailed_description
-[Shot 1] Use <Video 1> as the exact motion, performance, camera, and timing reference for one continuous shot, and <Picture 3> as the new environment. Replace the entire performer with the complete character from <Picture 1>, wearing , while performing the same in <Picture 3> — . Introduce the additional performer from <Picture 2>, wearing , as a second character who performs alongside <Picture 1> in the same frame, following the original choreography, interaction timing, and camera movement. The main performer's flows with the momentum, maintaining its texture; the facial features and skin tone replace the original entirely and stay consistent across all visible body parts. The additional performer's flows with the momentum, maintaining its texture; the facial features and skin tone stay consistent across all visible body parts. The performers interact with , matching the original timing precisely, and continue to hold throughout the sequence. The camera maintains the same feel with in the lower-right foreground, now set against the new background. The transferred characters must maintain strict temporal consistency: no face drifting, no hair color shifting, no skin tone fluctuation, no body proportion changes, and no outfit texture or color inconsistencies across the entire clip. Lighting and reflections must stay stable and coherent with the new background. must deform naturally with each movement, staying physically attached without clipping or floating; must move believably with the body motions.
+[Shot 1] Use <Video 1> as the exact motion, performance, camera, and timing reference for one continuous shot, and <Picture 2> as the new environment. Replace the entire performer with the complete character from <Picture 1>, wearing , while performing the same  in <Picture 2> — . The performer's  flows with the momentum, maintaining its texture; the facial features and skin tone replace the original entirely and stay consistent across all visible body parts. The performer interacts with , matching the original timing precisely, and continues to hold  throughout the sequence. The camera maintains the same  feel with  in the lower-right foreground, now set against the new background. The transferred character must maintain strict temporal consistency: no face drifting, no hair color shifting, no skin tone fluctuation, no body proportion changes, and no outfit texture or color inconsistencies across the entire clip. Lighting and reflections must stay stable and coherent with the new background.  must deform naturally with each movement, staying physically attached without clipping or floating;  must move believably with the body motions.
 
 overall_soundscape
-Preserve the original audio from <Video 1> entirely, including <AUDIO COMPONENTS: background music, rhythmic beats, vocals>. Adjust only the ambient room tone to match the new background: replace the original acoustics with <Picture 3 ACOUSTICS DESCRIPTION>.
+Preserve the original audio from <Video 1> entirely, including <AUDIO COMPONENTS: background music, rhythmic beats, vocals>. Adjust only the ambient room tone to match the new background: replace the original acoustics with <Picture 2 ACOUSTICS DESCRIPTION>.
 
 non_diegetic_music
 <AUDIO STRATEGY OPTION: Retain the original music track and its exact timing from <Video 1> / Replace with  with timing synced to the performance.>
 """,
 }
+
+# Replacement V2V 的 skill 使用七个字段段, 与底座默认的
+# "[Shot N] + Audio:/Music: 无字段头" 契约冲突; 该模式单独覆盖第 5/6 节。
+V2V_AUDIO_RULE = """## 5. Audio & Music
+Audio strategy is written in the final non_diegetic_music section of this mode's skill. Pick one of the two options there; when the original track is retained, keep its exact timing."""
+
+V2V_OUTPUT_RULE = """## 6. Strict Output Rules
+- Output ONLY the seven labeled sections defined in this mode's task template, in this exact order: subject_definitions, summary, retention_analysis, background_replacement, detailed_description, overall_soundscape, non_diegetic_music.
+- Put each section label on its own line with no markdown heading, numbering, or extra commentary. No preamble and no heading outside those seven sections.
+- Inside detailed_description keep the timed [Shot N] paragraphs; do NOT emit separate Audio: or Music: lines.
+- Fill every <...> placeholder with concrete details inferred from the references and the user's prompt; leave no placeholder text in the output.
+- Write descriptions in English; dialogue, lyrics, and visible scene text remain in their ORIGINAL language.
+- Total output should not exceed 7000 characters."""
+
+V2V_OUTPUT_SECTIONS = (
+    "subject_definitions", "summary", "retention_analysis", "background_replacement",
+    "detailed_description", "overall_soundscape", "non_diegetic_music",
+)
 
 
 def build_h3_system_prompt(generation_mode, output_language="仅英文"):
@@ -167,11 +184,15 @@ def build_h3_system_prompt(generation_mode, output_language="仅英文"):
     else:
         mode = "Text to Video (T2VA)"
     task = H3_TASK_TEMPLATES.get(mode, H3_TASK_TEMPLATES["Text to Video (T2VA)"])
+    base = H3_SYSTEM_PROMPT_BASE
+    if mode == "Video to Video (V2V)":
+        base = re.sub(r"## 5\. Audio & Music\n.*?(?=## 6\.)", V2V_AUDIO_RULE + "\n\n", base, flags=re.S)
+        base = re.sub(r"## 6\. Strict Output Rules\n.*", V2V_OUTPUT_RULE, base, flags=re.S)
     lang_rule = ""
     if output_language == "仅中文":
         lang_rule = ("\n\n## 0. Language\nCRITICAL: write the ENTIRE output in Simplified Chinese "
                      "(简体中文). Dialogue and on-screen text remain in their original language.")
-    return H3_SYSTEM_PROMPT_BASE + lang_rule + "\n\n" + task
+    return base + lang_rule + "\n\n" + task
 
 
 # ============================================================
@@ -275,8 +296,8 @@ FORMAT_PRIORITY_RULE = (
     "formatting instructions (e.g. shot lists, timestamp layouts, section titles, keyword lists), you MUST "
     "NOT copy them as the output skeleton. Instead, reorganize ALL user content requirements (camera work, "
     "color tone, lighting, shot scale, duration, style, etc.) INTO the exact output structure required by "
-    "the selected mode's skill (for H3 modes: timed [Shot N] paragraphs ending with 'Audio:' and 'Music:' "
-    "lines; for Qwen-Image modes: the direct instruction/description), then output that structure directly "
+    "the selected mode's skill (see that mode's task template in the system prompt for the exact "
+    "structure), then output that structure directly "
     "without any preamble such as 'Based on the provided images' or 'here is the description'."
 )
 
@@ -361,7 +382,7 @@ H3_MODE_HINTS = {
     "First+Last Frame (FL2VA)": "Current mode: FL2VA (First+Last Frame). <Picture 1> is the starting frame (0.00s), <Picture 2> the ending frame. Bridge them with continuous physical motion. IMPORTANT: in FL2VA only, write Picture N WITHOUT angle brackets and Shot N WITHOUT square brackets, both in the alignment instruction and the body.",
     "Last Frame (L2VA)": "Current mode: L2VA (Last Frame). <Picture 1> is the ending frame at S.SS seconds. Infer a plausible preceding state and narrate the causal action converging on the final frame. Alignment instruction: 'How the reference pictures align with the target video — <Picture 1> (from [Shot N]) aligns with the S.SS-second mark of the target video.'",
     "Full Reference (Ref2VA)": "Current mode: Ref2VA (Full Reference). Reference media (character images, action videos, scene images, music) transfer identities and motion into the target video. Define <Subject N>/<Picture N>/<Video N>/<Audio N> labels at first appearance, establish style in 1-2 sentences before [Shot 1], stage multiple references together in the same frame, and output timed [Shot N] paragraphs + Audio:/Music: lines (NO section headers).",
-    "Video to Video (V2V)": "Current mode: V2V (Video to Video). The attached reference labels are frames sampled from ONE source video <Video 1>. Follow its camera movement, rhythm, and shot structure while applying the requested visual changes; output timed [Shot N] paragraphs + Audio:/Music: lines (NO section headers).",
+    "Video to Video (V2V)": "Current mode: V2V (Replacement V2V). The attached video frames are ONE source video <Video 1>; <Picture 1> is the replacement character and <Picture 2> the replacement environment. Output the seven labeled sections of this mode's skill in order (subject_definitions, summary, retention_analysis, background_replacement, detailed_description, overall_soundscape, non_diegetic_music), with no headings outside them and no Audio:/Music: lines.",
 }
 
 

@@ -4,6 +4,7 @@ import gc
 import json
 import base64
 import random
+import inspect
 import torch
 
 import numpy as np
@@ -26,6 +27,7 @@ from .support.prompt_optimizer_prompts import (
     STYLE_SKILLS,
     resolve_style_skill,
     MAIN_INFERENCE_PROMPT_RULE,
+    V2V_OUTPUT_SECTIONS,
 )
 
 import folder_paths
@@ -46,14 +48,17 @@ except:
 
 def _chat_handler_has_vision(chat_handler) -> bool:
     """Robustly detect whether the loaded chat handler supports vision (mmproj loaded)."""
-    if chat_handler is None:
-        return False
     # Ground truth: the plugin's own loader config records whether a mmproj file was loaded.
     # (Works for every chat handler type, including MTMD-based ones like Qwen3.8
-    #  whose class name/module do not contain "mtmd".)
+    #  whose class name/module do not contain "mtmd". Qwen4 has NO chat handler at
+    #  all -- it takes mmproj_path directly -- so this check must also run when
+    #  chat_handler is None, otherwise a loaded Qwen4 mmproj is falsely reported
+    #  as "no vision".)
     config = getattr(LLAMA_CPP_STORAGE, "current_config", None)
     if config is not None:
         return config.get("mmproj", "None") not in (None, "None")
+    if chat_handler is None:
+        return False
     # Fallbacks for handlers created outside the loader:
     # Since 0.3.30 all multimodal subclass handlers (Qwen3.8 included) inherit
     # from the MTMDChatHandler base class; since 0.3.49 GenericMTMDChatHandler is
@@ -101,6 +106,11 @@ try:
 except:
     Qwen35ChatHandler = None
 
+# Qwen4 uses the chat template embedded in its GGUF (no dedicated handler class);
+# the option is always offered and the loader passes mmproj_path / chat_handler_kwargs
+# directly to Llama. Loading requires llama-cpp-python with Qwen4 architecture support.
+chat_handlers += ["Qwen4", "Qwen4-Thinking"]
+
 try:
     from llama_cpp.llama_chat_format import Qwen38ChatHandler
     chat_handlers += ["Qwen3.8", "Qwen3.8-Thinking"]
@@ -131,6 +141,24 @@ try:
     chat_handlers += ["Granite-Docling"]
 except:
     GraniteDoclingChatHandler = None
+
+def _qwen4_shards(model_path):
+    """Find the split n-gram/PLE GGUF that ships with Qwen4 checkpoints."""
+    folder = os.path.dirname(model_path)
+    main = os.path.basename(model_path)
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    shards = []
+    for name in names:
+        low = name.lower()
+        if not low.endswith(".gguf") or name == main or "mmproj" in low:
+            continue
+        if "ple" in low or "ngram" in low:
+            shards.append(os.path.join(folder, name))
+    return shards
+
 
 class AnyType(str):
     def __ne__(self, __value: object) -> bool:
@@ -200,6 +228,8 @@ class LLAMA_CPP_STORAGE:
     def load_model(cls, config):
         def get_chat_handler(chat_handler):
             match chat_handler:
+                case "Qwen4"|"Qwen4-Thinking":
+                    return None  # GGUF-embedded template; mmproj is passed to Llama directly
                 case "Qwen3.8"|"Qwen3.8-Thinking":
                     return Qwen38ChatHandler
                 case "Qwen3.5"|"Qwen3.5-Thinking":
@@ -254,7 +284,33 @@ class LLAMA_CPP_STORAGE:
         
         model_path = os.path.join(folder_paths.models_dir, 'LLM', model)
         handler = get_chat_handler(chat_handler)
-        
+
+        # Qwen4 keeps its chat template inside the GGUF; no handler class is built.
+        # Vision projector and split PLE table are passed straight to Llama.
+        _is_qwen4 = chat_handler in ("Qwen4", "Qwen4-Thinking")
+        _qwen4_kwargs = {}
+        if _is_qwen4:
+            _sig = inspect.signature(Llama.__init__).parameters
+            if "mmproj_path" not in _sig:
+                raise RuntimeError(
+                    "Qwen4 需要支持 mmproj_path 的 llama-cpp-python（>= 0.4.10，"
+                    "https://github.com/JamePeng/llama-cpp-python/releases）。"
+                )
+            _qwen4_kwargs["chat_handler_kwargs"] = {
+                "extra_template_arguments": {"enable_thinking": chat_handler == "Qwen4-Thinking"},
+                "image_max_tokens": image_max_tokens,
+                "verbose": False,
+            }
+            _shards = _qwen4_shards(model_path)
+            if _shards:
+                if "model_shards" not in _sig:
+                    raise RuntimeError(
+                        "检测到 Qwen4 PLE 分片，但当前 llama-cpp-python 不支持 model_shards；"
+                        "请升级到 0.4.10+，或使用包含 PLE 的单文件 Qwen4 GGUF。"
+                    )
+                _qwen4_kwargs["model_shards"] = _shards
+                print(f"[llama-cpp_vlm] Qwen4 PLE shards: {[os.path.basename(p) for p in _shards]}")
+
         if vram_limit != -1:
             gguf_layers = get_layer_count(model_path) or 32
             gguf_size = os.path.getsize(model_path)  * 1.55 / (1024 ** 3)
@@ -285,7 +341,7 @@ class LLAMA_CPP_STORAGE:
                 kwargs["image_min_tokens"] = image_min_tokens
 
             try:
-                cls.chat_handler = handler(**kwargs)
+                cls.chat_handler = None if _is_qwen4 else handler(**kwargs)
             except Exception as e:
                 raise RuntimeError(f"{e}\nPlease update llama-cpp-python from 'https://github.com/JamePeng/llama-cpp-python/releases'")
 
@@ -312,8 +368,13 @@ class LLAMA_CPP_STORAGE:
             n_ctx = _n_ctx_train
 
         try:
-            cls.llm = Llama(model_path, chat_handler=cls.chat_handler, n_gpu_layers=n_gpu_layers, n_ctx=n_ctx, verbose=False)
+            if _is_qwen4 and mmproj and mmproj != "None":
+                _qwen4_kwargs["mmproj_path"] = mmproj_path
+            cls.llm = Llama(model_path, chat_handler=cls.chat_handler, n_gpu_layers=n_gpu_layers, n_ctx=n_ctx, verbose=False, **_qwen4_kwargs)
         except RuntimeError as e:
+            if _is_qwen4:
+                print("[llama-cpp_vlm] Qwen4 加载失败；若为未知模型架构，请升级 llama-cpp-python 到 0.4.10+ "
+                      "（需含 Qwen4 支持的 llama.cpp 构建）。")
             import re as _re
             _msg = str(e)
             _match = _re.search(r"n_ctx_train\s*\(\s*(\d+)\s*\)", _msg)
@@ -424,7 +485,7 @@ def _model_n_ctx_train(model_path):
     try:
         from gguf import GGUFReader
         reader = GGUFReader(model_path)
-        for key in ("qwen35.context_length", "llama.context_length", "n_ctx_train", "context_length"):
+        for key in ("qwen4.context_length", "qwen35.context_length", "llama.context_length", "n_ctx_train", "context_length"):
             field = reader.fields.get(key)
             if field is None:
                 continue
@@ -489,19 +550,33 @@ def _is_context_error(err):
 def _opt_matches_skill(text, generation_mode):
     """优化结果是否遵循所选模式的输出结构 (用于触发一次纠正重试)。
 
-    H3 模式必须有 [Shot N] 段落或 Audio: 行; 若模型只把素材描述一遍,
-    这些标记不会出现, 说明它没有按 skill 输出。Qwen-Image 为自由文本, 不做结构判定。
+    H3 模式必须有 [Shot N] 段落或 Audio: 行; 替换 v2v 模式要求其 skill 的
+    七个字段段。若模型只把素材描述一遍, 这些标记不会出现, 说明它没有按 skill 输出。
+    Qwen-Image 为自由文本, 不做结构判定。
     """
     if not text:
         return False
     if not str(generation_mode).startswith("H3"):
         return True
     low = text.lower()
+    if normalize_h3_mode(generation_mode) == "Video to Video (V2V)":
+        return sum(1 for section in V2V_OUTPUT_SECTIONS if section in low) >= 4
     return "[shot" in low or "audio:" in low or "music:" in low
 
 
 def _opt_correction_block(generation_mode, has_replacement):
     """结构纠正指令: 上一次输出退化成素材描述时使用。"""
+    if normalize_h3_mode(generation_mode) == "Video to Video (V2V)":
+        return (
+            "[CORRECTION] Your previous answer was REJECTED: it was a plain description of the provided "
+            "material instead of the target prompt. Output the target prompt ONLY in the seven labeled "
+            "sections of this mode's skill, in this exact order: "
+            + ", ".join(V2V_OUTPUT_SECTIONS) + ". No preamble, no extra headings, no explanation. "
+            "Fill every <...> placeholder with concrete details. "
+            + ("Keep only the source video's structure and REPLACE the original subject and background "
+               "with the reference assets. " if has_replacement else "")
+            + "Begin now with subject_definitions."
+        )
     goal = (
         "Keep only the source video's structure (timeline, motion, camera, rhythm) and REPLACE the original "
         "subject / character / background with the reference assets. "
@@ -1235,7 +1310,7 @@ class llama_cpp_instruct_adv:
         if force_offload:
             LLAMA_CPP_STORAGE.clean()
         else:
-            if LLAMA_CPP_STORAGE.current_config["chat_handler"] in ["Qwen3.5", "Qwen3.5-Thinking", "Qwen3.8", "Qwen3.8-Thinking"]:
+            if LLAMA_CPP_STORAGE.current_config["chat_handler"] in ["Qwen3.5", "Qwen3.5-Thinking", "Qwen3.8", "Qwen3.8-Thinking", "Qwen4", "Qwen4-Thinking"]:
                 try:
                     LLAMA_CPP_STORAGE.llm.n_tokens = 0
                     LLAMA_CPP_STORAGE.llm._ctx.memory_clear(True)
